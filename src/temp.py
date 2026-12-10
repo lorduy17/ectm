@@ -202,31 +202,3 @@ for lap,key in enumerate(Delta.keys()):
                Delta[key].append(new_value)
 
 debug = None
-           
-           
-           
-           
-
-
-            
-
-
-
-
-
-
-            
-        
-
-               
-
-
-
-
-
-
-
-
-
-
-# %%
