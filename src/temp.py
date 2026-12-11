@@ -1,4 +1,3 @@
-2# %%
 import numpy as np
 import csv
 # %%
@@ -33,10 +32,6 @@ Data
             1. flighs < 26
             2. flights > 25
                 Smooth Fit
-
-            
-
-    
 """
 # Step 1
 path = "src/ectm_workshop_data.csv"
@@ -87,17 +82,17 @@ theta = T_t2(mach)/T_amb
 delta = P_p2(mach)/P_amb
 
 # Create new vectors
-labels = ['n1_pct','n2_pct', 'egt_c', 'wf_kgh']
-temp = {label: [] for label in labels}
-for label in labels:
-    for index,evaluation in enumerate(valid_record,start=0):
-        if evaluation is True:
-            value = vectors[f'{label}'][index]
-        else:
-            value = evaluation
-        temp[label].append(value)
-    temp[label] = np.asarray(temp[label],dtype=float)
 
+
+labels = ['n1_pct','n2_pct', 'egt_c', 'wf_kgh']
+temp = {}
+for label in labels:
+    temp[label] = []
+    for is_valid,value in zip(mask,vectors[label]):
+        if is_valid:
+            temp[label] = np.append(temp[label],float(value))
+        temp[label] = np.asarray(temp[label],dtype=float)
+        
 # Correct Data
 data_fix = dict(
     n1=None,n2=None,egt=None,w_f=None
@@ -114,12 +109,14 @@ factor_corrections = [n,n,egt,w_f]
 for index, label in enumerate(data_fix.keys()):
     factor = factor_corrections[index]
     if index < 3:
-        data_fix[label] = factor(temp[labels[index]],theta)
+        if index == 2:
+            data_fix[label] = factor(temp[labels[index]]+273.15,theta)
+        else:
+            data_fix[label] = factor(temp[labels[index]],theta)
     else:
         data_fix[label] = factor(temp[labels[index]],delta,theta)
 
 # step 4.1
-
 f = lambda a,b,c,x: a*x**2 + b*x + c
 
 percent = lambda meas,base : (meas-base)/base*100
@@ -136,69 +133,51 @@ baseline_meas = {}
 Delta = {}
 coefficients = {}
 
-n1 = []
-labels = list(data_fix.keys())
 
-for label in labels:
+for label in data_fix.keys():
     baseline[label] = []
     baseline_meas[label] = []
     Delta[label] = []
     coefficients[label] = []
 
+
+# Step 4.1, 4.2.1
 flights = 25 # baseline conditions, incluide in 4.2.1
-count = 0
-index_valid_record = []
+
 for lap,key in enumerate(baseline_meas.keys()):
-    for index,evaluation in enumerate(valid_record):
-        if count < flights:
-            if evaluation is True:
-                count += 1
-                # baseline_meas
-                baseline_meas[key].append(data_fix[key][index])
-                if lap == 0:
-                    n1.append(data_fix[label][index])
-                    index_valid_record.append(index)
-        else:
-            count = 0
-            break
+    if lap < 1:
+        baseline_meas[key] = np.asarray(data_fix[key][:flights],dtype=float)
+        baseline[key] = baseline_meas[key] - 88.0
+        Delta[key] = baseline[key]
 
-    n1 = np.asarray(n1,dtype=float) - 88 if lap == 0 else n1 
-    baseline_meas[key] = np.asarray(baseline_meas[key],dtype=float)
-    coef = np.polyfit(n1,baseline_meas[key],2)
-    a,b,c = coef[0],coef[1],coef[2]
-    baseline[key] = f(a,b,c,n1)
-
-    if lap > 0:
-# Step 4.2
-        Delta['n1'] = n1
-        base = baseline[key]
+    else:
+        baseline_meas[key][:flights] = data_fix[key][:flights]
         meas = baseline_meas[key]
-        if "n" in key.casefold():
-            Delta[key] = Delta_funcs["n"](meas,base)
-        elif "egt" in key:
-                Delta[key] = Delta_funcs["egt"](meas,base)
-        elif "w_f" in key:
-                Delta[key] = Delta_funcs["w_f"](meas,base)
-
+        coeff = np.polyfit(baseline_meas["n1"],meas,2)
+        a,b,c = coeff
+        baseline[key] = f(a,b,c,Delta["n1"])
+        base = baseline[key]
+        # Delta
+        if key == "n1":
+            None
+        else:
+            if "n" in key.casefold():
+                Delta[key] = Delta_funcs["n"](meas, base)
+            elif "egt" in key:
+                Delta[key] = Delta_funcs["egt"](meas, base)
+            elif "w_f" in key:
+                Delta[key] = Delta_funcs["w_f"](meas, base)
+        
 # Step 4.2.2
-last_valid_record = index_valid_record[-1]
-
-
 alpha = 0.2
 s = lambda x,last: alpha*x+(1-alpha)*last
 
-
 for lap,key in enumerate(Delta.keys()):
-   for index,evaluation in enumerate(valid_record[last_valid_record+1],start=last_valid_record+1):
-       if lap < 1: # All n1 vector
-           if evaluation is True:
-                index_valid_record.append(index)
-                add_value = float(data_fix[key][index] - 88)
-                Delta[key] = np.append(Delta[key],add_value)
-       else:
-           if evaluation is True:
-               last_value = Delta[key][-1]
-               new_value = s(Delta["n1"][index],last_value)
-               Delta[key].append(new_value)
+    if lap < 1:
+        Delta[key] = np.append(Delta[key],(data_fix["n1"][flights:]))
+    else:
+        for value in Delta["n1"][flights:]:
+            last = Delta[key][-1]
+            Delta[key] = np.append(Delta[key],(s(value,last)))
 
 debug = None
