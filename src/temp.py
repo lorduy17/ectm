@@ -1,6 +1,6 @@
 import numpy as np
 import csv
-# %%
+
 """
 Data
 1. Import data (.csv).
@@ -90,6 +90,7 @@ for label in labels:
     temp[label] = []
     for is_valid,value in zip(mask,vectors[label]):
         if is_valid:
+            value = value + 273.15 if label == "ect_c" else value
             temp[label] = np.append(temp[label],float(value))
         temp[label] = np.asarray(temp[label],dtype=float)
         
@@ -108,13 +109,10 @@ factor_corrections = [n,n,egt,w_f]
 
 for index, label in enumerate(data_fix.keys()):
     factor = factor_corrections[index]
-    if index < 3:
-        if index == 2:
-            data_fix[label] = factor(temp[labels[index]]+273.15,theta)
-        else:
-            data_fix[label] = factor(temp[labels[index]],theta)
-    else:
+    if label == "w_f":
         data_fix[label] = factor(temp[labels[index]],delta,theta)
+    else:
+        data_fix[label] = factor(temp[labels[index]],theta)
 
 # step 4.1
 f = lambda a,b,c,x: a*x**2 + b*x + c
@@ -132,7 +130,6 @@ baseline = {}
 baseline_meas = {}
 Delta = {}
 coefficients = {}
-
 
 for label in data_fix.keys():
     baseline[label] = []
@@ -179,5 +176,8 @@ for lap,key in enumerate(Delta.keys()):
         for value in Delta["n1"][flights:]:
             last = Delta[key][-1]
             Delta[key] = np.append(Delta[key],(s(value,last)))
-
-debug = None
+    if key == 'egt':
+        Delta[key] = Delta[key] - 273
+debug = """
+Check ectm values, values don't have sens
+"""
