@@ -81,38 +81,34 @@ mach = np.asarray(vectors["mach"],dtype=float)[mask]
 theta = T_t2(mach)/T_amb
 delta = P_p2(mach)/P_amb
 
-# Create new vectors
+# Create new vectors, Correct Data
 
-
-labels = ['n1_pct','n2_pct', 'egt_c', 'wf_kgh']
-temp = {}
-for label in labels:
-    temp[label] = []
-    for is_valid,value in zip(mask,vectors[label]):
-        if is_valid:
-            value = value + 273.15 if label == "ect_c" else value
-            temp[label] = np.append(temp[label],float(value))
-        temp[label] = np.asarray(temp[label],dtype=float)
-        
-# Correct Data
-data_fix = dict(
-    n1=None,n2=None,egt=None,w_f=None
-)
 # Factor correction
+
 a,b = 0.8,0.5 # Conditions
 
-n = lambda x,y: x/(y**0.5) # x = N, y = theta
-egt = lambda x,y: x/(y**a) # x = EGT, y = theta
-w_f = lambda x,y,z: x/(y*z**b) # x = W_f, y = delta, z = theta
+correction_funcs = {
+    "n1_pct":   lambda x,y,z: x/(y**0.5), # x = N, y = theta
+    "n2_pct":   lambda x,y,z: x/(y**0.5), # x = N, y = theta
+    "egt_c":    lambda x,y,z: x/(y**a), # x = EGT, y = theta
+    "wf_kgh":   lambda x,y,z: x/(z*y**b) # x = W_f, < = delta, y = theta
+}
 
-factor_corrections = [n,n,egt,w_f]
-
-for index, label in enumerate(data_fix.keys()):
-    factor = factor_corrections[index]
-    if label == "w_f":
-        data_fix[label] = factor(temp[labels[index]],delta,theta)
-    else:
-        data_fix[label] = factor(temp[labels[index]],theta)
+labels = [    
+    "n1_pct", 
+    "n2_pct", 
+    "egt_c",
+    "wf_kgh"
+]
+data_fix = {}
+try:
+    for label in labels:
+        val = np.asarray(vectors[label],dtype=float)[mask]
+        if "w" in label:
+            val = val + 273.151
+        data_fix[label] = correction_funcs[label](val,delta,theta)
+except ValueError as e:
+    e = False
 
 # step 4.1
 f = lambda a,b,c,x: a*x**2 + b*x + c
@@ -150,9 +146,9 @@ for lap,key in enumerate(baseline_meas.keys()):
     else:
         baseline_meas[key][:flights] = data_fix[key][:flights]
         meas = baseline_meas[key]
-        coeff = np.polyfit(baseline_meas["n1"],meas,2)
+        coeff = np.polyfit(baseline_meas[0],meas,2)
         a,b,c = coeff
-        baseline[key] = f(a,b,c,Delta["n1"])
+        baseline[key] = f(a,b,c,Delta[0])
         base = baseline[key]
         # Delta
         if key == "n1":
@@ -171,12 +167,12 @@ s = lambda x,last: alpha*x+(1-alpha)*last
 
 for lap,key in enumerate(Delta.keys()):
     if lap < 1:
-        Delta[key] = np.append(Delta[key],(data_fix["n1"][flights:]))
+        Delta[key] = np.append(Delta[key],(data_fix[label][flights:]))
     else:
-        for value in Delta["n1"][flights:]:
+        for value in Delta[label][flights:]:
             last = Delta[key][-1]
             Delta[key] = np.append(Delta[key],(s(value,last)))
-    if key == 'egt':
+    if 'egt' in key:
         Delta[key] = Delta[key] - 273
 debug = """
 Check ectm values, values don't have sens
